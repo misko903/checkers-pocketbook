@@ -31,7 +31,9 @@ int handler(int type, int par1, int par2) {
         SetPanelType(PANEL_DISABLED);  // the whole display, as the chess
         app = new dama::App();
         app->start();
-        logLine("start " DAMA_VERSION ", " + std::to_string(ScreenWidth()) + "x" + std::to_string(ScreenHeight()) + ", " + pf::language());
+        // a string of its own: the market reads the installed version from the program
+        static const char* const volatile version = DAMA_VERSION;
+        logLine("start " + std::string(version) + ", " + std::to_string(ScreenWidth()) + "x" + std::to_string(ScreenHeight()) + ", " + pf::language());
     }
     if (!app) return 0;
     switch (type) {

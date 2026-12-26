@@ -30,6 +30,9 @@ def build(name):
     subprocess.check_call(make.ZIG + ['cc', *target, '-shared', '-Wl,-soname,libinkview.so', f'{stubs}/inkview.c', '-o', lib])
     out = make.program('dama-' + name, SOURCES, target, [lib, '-s', '-lpthread'],
                        [*fast, '-isystem', 'build/sdk', '-isystem', stubs, f'-DDAMA_VERSION="{VERSION}"'], '')
+    with open(out, 'rb') as f:  # the market reads the version from the program: the only x.y.z between zeros
+        found = {v.decode() for v in re.findall(rb'(?<=\0)v?(\d+\.\d+\.\d+)(?=\0)', f.read())}
+    assert found == ({VERSION} if re.fullmatch(r'\d+\.\d+\.\d+', VERSION) else set()), f'versions in {name}: {found}'
     with open(out, 'rb') as f:
         elf = ELFFile(f)
         assert elf.get_section_by_name('.interp').data().rstrip(b'\0').decode() == loader
