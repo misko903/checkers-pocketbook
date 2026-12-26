@@ -1,0 +1,44 @@
+<img src="docs/icon.png" width="100" align="right" alt="">
+
+# Checkers for PocketBook
+
+Draughts for PocketBook e-readers that look and feel like the built-in chess. Unofficial, not affiliated with PocketBook.
+
+![A game, the menu, a new game and international draughts](docs/screens.png)
+
+- Four sets of rules: Slovak (Czech), Russian, English and international on a 10 × 10 board
+- Against the reader on five levels, or two players on one reader
+- The game is stored after every move and goes on when you open the application again
+- Undo, notation, choice of the colour
+- English, Czech, French, German, Italian, Polish, Slovak and Spanish, by the language of the reader
+
+**Status:** a test version. It starts on the PB634 (Verse Pro, firmware 6.10); other models have not been tried, the
+build for the RK3566 chip (InkPad One, Verta, PocketBook Q) neither.
+
+## Install
+
+1. Unpack `checkers-pocketbook.zip` and copy the folder `applications` to the storage of the reader.
+2. Disconnect the reader, turn it off completely and on again. The application is among your own ones, without an icon.
+3. Open it once. It adds itself with its icon to the games and tells you so.
+4. Turn the reader off and on once more.
+
+The stored game, settings and a log are in `system/dama`. The menu of the reader as it was before stays in
+`system/config/desktop/view.json.dama.bak`.
+
+## Development
+
+Needs Python with the packages of `tools/requirements.txt`; zig from them is the only compiler.
+
+- `python tools/make.py test`: tests of the rules, the opponent, storing and the texts
+- `python tools/check_screens.py`: random games on several displays, windows in all languages, opening a stored game
+- `python tools/sim.py <script> <folder>`: screens on a computer
+- `python tools/package.py <version>`: the package for both kinds of processors. `inkview.h` and `hwconfig.h` of the
+  [PocketBook SDK](https://github.com/pocketbook/SDK_6.3.0) (branch 6.5, SDK-B288) belong to `build/sdk`,
+  see [build.yml](.github/workflows/build.yml).
+- A new language is a file in `src/core/lang/` and one line in `src/core/i18n.cpp`.
+
+A tag `vX.Y.Z` builds the package and attaches it to the release. More in [docs/design.md](docs/design.md).
+
+## Licence
+
+GPL-3.0. cJSON in `third_party/` has its own licence (MIT).

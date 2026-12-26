@@ -1,0 +1,94 @@
+// The application on the reader.
+#include <inkview.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <map>
+
+#include "app.h"
+#include "files.h"
+#include "platform.h"
+
+namespace {
+
+dama::App* app = nullptr;
+
+int colour(int grey) { return grey * 0x010101; }
+
+ifont* font(int size) {
+    static std::map<int, ifont*> fonts;
+    ifont*& f = fonts[size];
+    if (!f) f = OpenFont(DEFAULTFONT, size, 1);
+    return f;
+}
+
+void timerProc() {
+    if (app) app->tick();
+}
+
+int handler(int type, int par1, int par2) {
+    if (type == EVT_INIT) {
+        SetPanelType(PANEL_DISABLED);  // the whole display, as the chess
+        app = new dama::App();
+        app->start();
+        logLine("start " DAMA_VERSION ", " + std::to_string(ScreenWidth()) + "x" + std::to_string(ScreenHeight()) + ", " + pf::language());
+    }
+    if (!app) return 0;
+    switch (type) {
+        case EVT_SHOW: app->show(); break;
+        case EVT_POINTERUP: app->tap(par1, par2); break;
+        case EVT_KEYPRESS:
+            if (par1 == IV_KEY_BACK) app->back();
+            else if (par1 == IV_KEY_MENU) app->menu();
+            else return 0;
+            return 1;
+        case EVT_EXIT:
+            ClearTimer(timerProc);
+            app->exit();  // not deleted: CloseApp may come here from inside of its own function
+            break;
+        default: break;
+    }
+    return 0;
+}
+
+}  // namespace
+
+namespace pf {
+int width() { return ScreenWidth(); }
+int height() { return ScreenHeight(); }
+void fill(int x, int y, int w, int h, int grey) { FillArea(x, y, w, h, colour(grey)); }
+void blit(int x, int y, int w, int h, const unsigned char* pixels) {
+    static std::vector<unsigned char> memory;
+    memory.resize(sizeof(ibitmap) + static_cast<size_t>(w) * h);
+    ibitmap* b = reinterpret_cast<ibitmap*>(memory.data());
+    b->width = b->scanline = static_cast<unsigned short>(w);
+    b->height = static_cast<unsigned short>(h);
+    b->depth = 8;
+    std::memcpy(b->data, pixels, static_cast<size_t>(w) * h);
+    DrawBitmap(x, y, b);
+}
+int textWidth(const std::string& s, int size) {
+    SetFont(font(size), BLACK);
+    return StringWidth(s.c_str());
+}
+void text(int x, int y, const std::string& s, int size, int grey) {
+    const int w = textWidth(s, size);
+    SetFont(font(size), colour(grey));
+    DrawTextRect(x, y - size, w + size, 2 * size, s.c_str(), ALIGN_LEFT | VALIGN_MIDDLE);
+}
+void update(int x, int y, int w, int h) { PartialUpdate(x, y, w, h); }
+void updateAll() { FullUpdate(); }
+void timer(int ms) { SetHardTimer("dama", timerProc, ms); }
+void close() { CloseApp(); }
+std::string language() {
+    const char* l = currentLang();
+    return l ? l : "en";
+}
+std::string storage() { return "/mnt/ext1"; }
+}  // namespace pf
+
+int main(int argc, char** argv) {
+    if (argc == 2 && !std::strcmp(argv[1], "--check")) return 0;  // the launcher asks if the libraries load
+    InkViewMain(handler);
+    return 0;
+}
