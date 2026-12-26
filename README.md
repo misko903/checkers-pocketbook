@@ -12,12 +12,12 @@ Draughts for PocketBook e-readers that look and feel like the built-in chess. Un
 - Undo, notation, choice of the colour
 - English, Czech, French, German, Italian, Polish, Slovak and Spanish, by the language of the reader
 
-**Status:** a test version. It starts on the PB634 (Verse Pro, firmware 6.10); other models have not been tried, the
-build for the RK3566 chip (InkPad One, Verta, PocketBook Q) neither.
+**Status:** a test version. Tried on the PB634 (Verse Pro, firmware 6.10); other models have not been tried, the build for
+the RK3566 chip (InkPad One, Verta, PocketBook Q) neither.
 
 ## Install
 
-1. Unpack `checkers-pocketbook.zip` and copy the folder `applications` to the storage of the reader.
+1. Unpack [checkers-pocketbook.zip](https://github.com/misko903/checkers-pocketbook/releases/latest/download/checkers-pocketbook.zip) and copy the folder `applications` to the storage of the reader.
 2. Disconnect the reader, turn it off completely and on again. The application is among your own ones, without an icon.
 3. Open it once. It adds itself with its icon to the games and tells you so.
 4. Turn the reader off and on once more.
