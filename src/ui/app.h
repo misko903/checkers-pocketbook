@@ -26,7 +26,7 @@ public:
     void exit();       // the application ends
 
 private:
-    enum class Window { None, Menu, NewGame, Over, Note };
+    enum class Window { None, Splash, Menu, NewGame, Over, Note };
     struct Rect {
         int x = 0, y = 0, w = 0, h = 0;
         bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
@@ -40,27 +40,31 @@ private:
     int u(int v) const { return v * unit_ / 1000; }
     int shaded(int grey) const { return 255 - (255 - grey) * shade_ / 100; }
     void fill(int x, int y, int w, int h, int grey);
-    void blit(int x, int y, int size, const std::vector<unsigned char>& pixels);
+    void blit(int x, int y, int w, int h, const std::vector<unsigned char>& pixels);
     void frame(int x, int y, int w, int h, int thick, int grey);
     void rounded(const Rect& r, int radius, int thick, int border, int inside);  // inside -1: left as it is
-    void text(int x, int y, const std::string& s, int size, int align, int grey = 0, int maxWidth = 0);
+    void text(int x, int y, const std::string& s, int size, int align, int grey = 0, int maxWidth = 0, bool bold = false);
     void draw(bool full);
     void drawBase();
     void drawCell(int col, int row);  // on the screen, from the top left
     void drawNotes();
     void drawStatus();
     void openWindow(const Rect& r);
+    void drawPicture(bool black);
+    void drawSplash();
+    void endSplash();
     void drawMenu();
     void drawNewGame();
     void drawOver();
     void drawNote();  // the application was added to the games of the reader
-    void option(int x, int y, int w, const std::string& s, bool on, bool enabled, std::function<void()> action);
+    void arrow(int x, int y, int direction, std::function<void()> action);
     void refresh();                   // the changed squares and the notes
 
     int squareAt(int col, int row) const;
     int signature(int col, int row) const;
     std::string status() const;
     void setWindow(Window w);
+    void openPage(int page);
     void newGame();
     void tapSquare(int sq);
     void played();
@@ -72,12 +76,13 @@ private:
     bool prepareMenu();  // true when the entry is new
 
     Game game_;
-    Settings chosen_;  // in the window of a new game
+    Settings chosen_;  // on the screens of a new game
+    int page_ = 0;     // of a new game: players, colour, level with rules
     std::vector<uint8_t> path_;  // the chosen piece and where it has jumped already
     std::string atStart_;        // the stored game as it was, for leaving without saving
     bool begun_ = false;          // the player started this game, it is stored even without a move
     bool hadGame_ = false, discard_ = false, started_ = false;
-    Window window_ = Window::None, afterNote_ = Window::None;
+    Window window_ = Window::None, afterSplash_ = Window::None, afterNote_ = Window::None;
     std::vector<Button> buttons_;
     int unit_ = 1000, cell_ = 0, boardX_ = 0, boardY_ = 0;
     int shade_ = 100;

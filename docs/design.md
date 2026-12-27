@@ -1,7 +1,9 @@
 # Design
 
 **Intent:** draughts that look and behave like the chess built into PocketBook readers: the same header, board, notation
-under it and a slightly transparent menu. Men are drawn as pawns and kings as queens of that chess.
+under it and a slightly transparent menu. Men are drawn as pawns and kings as queens of that chess, the icon is its queen. A new game asks one
+question on a screen, under a row of pieces: players, colour, level with rules. The application begins with the same picture, as the chess does. Lines of the pieces are 2 pixels thick on
+the board and 3 in the picture (display 1072 pixels wide), measured on the chess.
 
 | Rules | Board | Men capture | Kings | Captures (always mandatory) |
 |---|---|---|---|---|

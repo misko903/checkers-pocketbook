@@ -55,10 +55,19 @@ void App::start() {
 }
 
 void App::show() {
-    if (!started_ && prepareMenu()) afterNote_ = window_, window_ = Window::Note;
+    if (!started_) {
+        if (prepareMenu()) afterNote_ = window_, window_ = Window::Note;
+        afterSplash_ = window_;
+        window_ = Window::Splash;
+    }
     draw(true);
-    if (started_) return;
+    if (!started_) pf::timer(2000);
     started_ = true;
+}
+
+void App::endSplash() {
+    window_ = afterSplash_;
+    draw(true);
     think();
 }
 
@@ -110,14 +119,14 @@ void App::fill(int x, int y, int w, int h, int grey) {
     if (x < x1 && y < y1) pf::fill(x, y, x1 - x, y1 - y, shaded(grey));
 }
 
-void App::blit(int x, int y, int size, const std::vector<unsigned char>& pixels) {
+void App::blit(int x, int y, int w, int h, const std::vector<unsigned char>& pixels) {
     const int x0 = std::max(x, clip_.x), y0 = std::max(y, clip_.y);
-    const int x1 = std::min(x + size, clip_.x + clip_.w), y1 = std::min(y + size, clip_.y + clip_.h);
+    const int x1 = std::min(x + w, clip_.x + clip_.w), y1 = std::min(y + h, clip_.y + clip_.h);
     if (x0 >= x1 || y0 >= y1) return;
     std::vector<unsigned char> part;
     part.reserve(static_cast<size_t>(x1 - x0) * (y1 - y0));
     for (int j = y0; j < y1; ++j)
-        for (int i = x0; i < x1; ++i) part.push_back(static_cast<unsigned char>(shaded(pixels[(j - y) * size + i - x])));
+        for (int i = x0; i < x1; ++i) part.push_back(static_cast<unsigned char>(shaded(pixels[(j - y) * w + i - x])));
     pf::blit(x0, y0, x1 - x0, y1 - y0, part.data());
 }
 
@@ -149,12 +158,12 @@ void App::rounded(const Rect& r, int radius, int t, int border, int inside) {
         }
 }
 
-void App::text(int x, int y, const std::string& s, int size, int align, int grey, int maxWidth) {
+void App::text(int x, int y, const std::string& s, int size, int align, int grey, int maxWidth, bool bold) {
     if (clip_.w < pf::width()) return;  // no text shines through a window
     size = u(size);
-    int w = pf::textWidth(s, size);
-    while (maxWidth && w > maxWidth && size > 10) w = pf::textWidth(s, --size);
-    pf::text(align == CENTER ? x - w / 2 : align == RIGHT ? x - w : x, y, s, size, shaded(grey));
+    int w = pf::textWidth(s, size, bold);
+    while (maxWidth && w > maxWidth && size > 10) w = pf::textWidth(s, --size, bold);
+    pf::text(align == CENTER ? x - w / 2 : align == RIGHT ? x - w : x, y, s, size, shaded(grey), bold);
 }
 
 int App::squareAt(int col, int row) const {
@@ -196,8 +205,8 @@ void App::drawCell(int col, int row) {
     const int back = from ? 0 : (col + row) % 2 ? DARK : 255;
     if (piece) {
         std::vector<unsigned char>& p = sprites_[std::make_pair(piece, cell_)];
-        if (p.empty()) p = shapes::piece(piece, cell_, DARK);
-        blit(x, y, cell_, p);
+        if (p.empty()) p = shapes::piece(piece, cell_, std::max(1, (u(2000) + 500) / 1000), DARK);
+        blit(x, y, cell_, cell_, p);
     } else {
         fill(x, y, cell_, cell_, back);
     }
@@ -218,7 +227,7 @@ void App::drawBase() {
     fill(0, 0, w, pf::height(), 255);
     std::vector<unsigned char>& icon = sprites_[std::make_pair(100, u(64))];
     if (icon.empty()) icon = shapes::home(u(64));
-    blit(u(34), u(20), u(64), icon);
+    blit(u(34), u(20), u(64), u(64), icon);
     text(w / 2, u(52), upper(T("title")), 34, CENTER);
     for (int y : {33, 51, 69}) fill(w - u(92), u(y) - 1, u(54), std::max(2, u(3)), 0);
     fill(0, u(101), w, std::max(1, u(2)), 0);
@@ -270,9 +279,10 @@ void App::draw(bool full) {
     boardY_ = u(112);
     clip_ = {0, 0, pf::width(), pf::height()};
     shade_ = window_ == Window::None ? 100 : 35;
-    drawBase();
+    if (window_ != Window::NewGame && window_ != Window::Splash) drawBase();
     shade_ = 100;
     buttons_.clear();
+    if (window_ == Window::Splash) drawSplash();
     if (window_ == Window::Menu) drawMenu();
     if (window_ == Window::NewGame) drawNewGame();
     if (window_ == Window::Over) drawOver();
@@ -336,58 +346,93 @@ void App::drawMenu() {
     }
 }
 
-void App::option(int x, int y, int w, const std::string& s, bool on, bool enabled, std::function<void()> action) {
-    const Rect r = {x, y, w, u(68)};
-    const int ink = enabled ? 0 : 170;
-    rounded(r, u(8), std::max(2, u(2)), ink, on ? ink : 255);
-    text(x + w / 2, y + u(34), s, 30, CENTER, on ? 255 : ink, w - u(20));
-    if (enabled) buttons_.push_back({r, action});
+void App::arrow(int x, int y, int direction, std::function<void()> action) {
+    const int size = u(13);
+    for (int i = 0; i < 2 * size; ++i) fill(x + direction * (i - size), y - (2 * size - i) / 2, 1, 2 * size - i, 0);
+    buttons_.push_back({{x - u(60), y - u(45), u(120), u(90)}, action});
 }
 
+void App::drawPicture(bool black) {
+    const int w = u(733), h = u(240);
+    fill(0, 0, pf::width(), pf::height(), 255);
+    std::vector<unsigned char>& picture = sprites_[std::make_pair(black ? 102 : 101, w)];
+    if (picture.empty()) picture = shapes::picture(w, h, std::max(1, (u(3000) + 500) / 1000), black);
+    blit((pf::width() - w) / 2, (pf::height() - u(1448)) / 2 + u(725) - h, w, h, picture);
+}
+
+void App::drawSplash() {
+    drawPicture(false);
+    // the author's dedication, in Slovak only
+    text(pf::width() / 2, (pf::height() - u(1448)) / 2 + u(800), T("dedication"), 34, CENTER, 0, pf::width() - u(80));
+}
+
+// As in the chess: a picture and below it one question after another.
 void App::drawNewGame() {
-    const Rect r = {(pf::width() - u(720)) / 2, u(190), u(720), u(1010)};
-    openWindow(r);
-    const int x = r.x + u(40), full = r.w - 2 * u(40), gap = u(10);
-    const auto at = [&](int v) { return r.y + u(v); };
-    const auto title = [&](int y, const char* key, bool enabled) {
-        fill(r.x + u(30), at(y), r.w - 2 * u(30), 1, 0);
-        text(x, at(y + 42), T(key), 30, LEFT, enabled ? 0 : 170, full);
+    const int w = u(733), x = (pf::width() - w) / 2, middle = pf::width() / 2;
+    const int top = (pf::height() - u(1448)) / 2;  // in the middle of a longer display
+    const auto at = [&](int v) { return top + u(v); };
+    const auto button = [&](int y, const char* key, std::function<void()> action) {
+        const Rect r = {x, at(y), w, u(101)};
+        frame(r.x, r.y, r.w, r.h, std::max(1, u(2)), 60);
+        text(middle, r.y + r.h / 2, T(key), 34, CENTER, 0, w - u(40), true);
+        buttons_.push_back({r, action});
     };
-    const auto choose = [this](std::function<void()> change) {
-        return [this, change] {
-            change();
-            draw(false);
+    drawPicture(page_ > 0);
+    if (page_ == 0) {
+        button(855, "players1", [this] {
+            chosen_.reader = true;
+            openPage(1);
+        });
+        button(972, "players2", [this] {
+            chosen_.reader = false;
+            openPage(2);
+        });
+    } else if (page_ == 1) {
+        text(middle, at(792), T("you_play"), 34, CENTER, 0, w, true);
+        button(855, "white", [this] {
+            chosen_.human = WHITE_SIDE;
+            openPage(2);
+        });
+        button(972, "black", [this] {
+            chosen_.human = BLACK_SIDE;
+            openPage(2);
+        });
+    } else {
+        int y = 792;  // two players choose only the rules
+        if (chosen_.reader) {
+            text(middle, at(y), T("level"), 34, CENTER, 0, w, true);
+            for (int i = 0; i < LEVELS; ++i) {
+                const int cx = middle + (2 * i - LEVELS + 1) * u(120) / 2;
+                text(cx, at(y + 90), std::to_string(i + 1), 36, CENTER, 0, 0, true);
+                if (chosen_.level == i) fill(cx - u(18), at(y + 118), 2 * u(18), std::max(2, u(4)), 0);
+                buttons_.push_back({{cx - u(60), at(y + 40), 2 * u(60), u(110)}, [this, i] {
+                                        chosen_.level = i;
+                                        draw(false);
+                                    }});
+            }
+            y += 208;
+        }
+        const int variant = static_cast<int>(chosen_.variant);
+        const auto turn = [this, variant](int by) {
+            return [this, variant, by] {
+                chosen_.variant = static_cast<Variant>((variant + by) % VARIANTS);
+                draw(false);
+            };
         };
-    };
-    text(r.x + r.w / 2, at(55), T("menu_new"), 38, CENTER, 0, full);
-    title(98, "rules", true);
-    const int half = (full - gap) / 2;
-    for (int i = 0; i < VARIANTS; ++i)
-        option(x + i % 2 * (half + gap), at(175 + i / 2 * 78), half, T("rules" + std::to_string(i)),
-               static_cast<int>(chosen_.variant) == i, true, choose([this, i] { chosen_.variant = static_cast<Variant>(i); }));
-    text(x, at(358), T("about" + std::to_string(static_cast<int>(chosen_.variant))), 26, LEFT, 60, full);
-    title(398, "opponent", true);
-    option(x, at(475), half, T("reader"), chosen_.reader, true, choose([this] { chosen_.reader = true; }));
-    option(x + half + gap, at(475), half, T("player"), !chosen_.reader, true, choose([this] { chosen_.reader = false; }));
-    title(570, "color", chosen_.reader);
-    option(x, at(647), half, T("white"), chosen_.human == WHITE_SIDE, chosen_.reader, choose([this] { chosen_.human = WHITE_SIDE; }));
-    option(x + half + gap, at(647), half, T("black"), chosen_.human == BLACK_SIDE, chosen_.reader,
-           choose([this] { chosen_.human = BLACK_SIDE; }));
-    title(742, "level", chosen_.reader);
-    const int fifth = (full - gap * (LEVELS - 1)) / LEVELS;
-    for (int i = 0; i < LEVELS; ++i)
-        option(x + i * (fifth + gap), at(819), fifth, std::to_string(i + 1), chosen_.level == i, chosen_.reader,
-               choose([this, i] { chosen_.level = i; }));
-    const int foot = at(910), middle = r.x + r.w / 2, h = r.y + r.h - foot;
-    fill(r.x + u(30), foot, r.w - 2 * u(30), 1, 0);
-    fill(middle, foot, 1, h - u(14), 0);
-    text(r.x + r.w / 4, foot + h / 2 - u(4), T("cancel"), 35, CENTER, 0, half);
-    text(r.x + r.w * 3 / 4, foot + h / 2 - u(4), T("start"), 35, CENTER, 0, half);
-    buttons_.push_back({{r.x, foot, r.w / 2, h}, [this] {
-                            chosen_ = game_.settings();
-                            setWindow(Window::None);
-                        }});
-    buttons_.push_back({{middle, foot, r.w / 2, h}, [this] { newGame(); }});
+        text(middle, at(y), T("rules"), 34, CENTER, 0, w, true);
+        text(middle, at(y + 64), T("rules" + std::to_string(variant)), 34, CENTER, 0, w - u(200));
+        arrow(x + u(60), at(y + 64), -1, turn(VARIANTS - 1));
+        arrow(x + w - u(60), at(y + 64), 1, turn(1));
+        text(middle, at(y + 124), T("about" + std::to_string(variant)), 28, CENTER, 60, pf::width() - u(80));
+        button(y + 180, "start", [this] { newGame(); });
+    }
+    text(middle, at(1370), T("back"), 34, CENTER, 0, w);
+    buttons_.push_back({{middle - u(200), at(1320), 2 * u(200), u(100)}, [this] { back(); }});
+}
+
+void App::openPage(int page) {
+    page_ = page;
+    draw(false);
 }
 
 void App::drawOver() {
@@ -417,13 +462,14 @@ void App::drawNote() {
 void App::setWindow(Window w) {
     window_ = w;
     path_.clear();
-    if (w == Window::NewGame) chosen_ = game_.settings();
-    draw(w == Window::None);
+    if (w == Window::NewGame) chosen_ = game_.settings(), page_ = 0;
+    draw(w == Window::None || w == Window::NewGame);
 }
 
 // --- control ---------------------------------------------------------------------------------
 
 void App::tap(int x, int y) {
+    if (window_ == Window::Splash) return endSplash();
     if (window_ != Window::None) {
         for (const Button& b : buttons_)
             if (b.r.has(x, y)) {
@@ -444,8 +490,14 @@ void App::tap(int x, int y) {
 }
 
 void App::back() {
-    if (window_ == Window::None) leave(true);
-    else setWindow(window_ == Window::Note ? afterNote_ : Window::None);
+    if (window_ == Window::Splash) return endSplash();
+    if (window_ == Window::None) return leave(true);
+    if (window_ == Window::NewGame) {
+        if (page_) return openPage(page_ == 2 && !chosen_.reader ? 0 : page_ - 1);
+        if (!begun_) return leave(true);  // there is no game to return to
+        chosen_ = game_.settings();
+    }
+    setWindow(window_ == Window::Note ? afterNote_ : Window::None);
 }
 
 void App::menu() {
@@ -539,6 +591,7 @@ void App::stopThinking() {
 }
 
 void App::tick() {
+    if (window_ == Window::Splash) return endSplash();
     if (!thinking_) return;
     if (!done_ || window_ != Window::None) return pf::timer(250);  // an open window waits
     thread_.join();

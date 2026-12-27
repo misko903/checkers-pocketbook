@@ -7,8 +7,8 @@ int width();
 int height();
 void fill(int x, int y, int w, int h, int grey);
 void blit(int x, int y, int w, int h, const unsigned char* pixels);
-int textWidth(const std::string& s, int size);
-void text(int x, int y, const std::string& s, int size, int grey);  // left edge and vertical middle
+int textWidth(const std::string& s, int size, bool bold = false);
+void text(int x, int y, const std::string& s, int size, int grey, bool bold = false);  // left edge and vertical middle
 void update(int x, int y, int w, int h);                            // shows the changed part
 void updateAll();                                                   // with the full refresh of e-ink
 void timer(int ms);  // calls App::tick once

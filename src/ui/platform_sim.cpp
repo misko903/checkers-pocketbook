@@ -14,7 +14,7 @@
 namespace {
 int W = 1072, H = 1448;
 bool waiting = false, closed = false;
-std::map<unsigned, int> advance;
+std::map<unsigned, int> advance[2];  // of the regular and of the bold letters
 const char* env(const char* n, const char* d) { const char* v = std::getenv(n); return v ? v : d; }
 }
 
@@ -27,19 +27,19 @@ void blit(int x, int y, int w, int h, const unsigned char* p) {
     for (int i = 0; i < w * h; ++i) std::printf("%02x", p[i]);
     std::printf("\n");
 }
-int textWidth(const std::string& s, int size) {
+int textWidth(const std::string& s, int size, bool bold) {
     long sum = 0;
     for (size_t i = 0; i < s.size();) {
         const unsigned char c = static_cast<unsigned char>(s[i]);
         const int n = c < 0x80 ? 1 : c < 0xE0 ? 2 : 3;
         unsigned cp = n == 1 ? c : n == 2 ? c & 31 : c & 15;
         for (int k = 1; k < n; ++k) cp = cp << 6 | (static_cast<unsigned char>(s[i + k]) & 63);
-        sum += advance[cp];
+        sum += advance[bold][cp];
         i += n;
     }
     return static_cast<int>((sum * size + 999) / 1000);
 }
-void text(int x, int y, const std::string& s, int size, int g) { std::printf("T %d %d %d %d %s\n", x, y, size, g, s.c_str()); }
+void text(int x, int y, const std::string& s, int size, int g, bool bold) { std::printf("T %d %d %d %d %d %s\n", x, y, size, g, bold, s.c_str()); }
 void update(int x, int y, int w, int h) { std::printf("U %d %d %d %d\n", x, y, w, h); }
 void updateAll() { std::printf("U 0 0 %d %d full\n", W, H); }
 void timer(int) { waiting = true; }
@@ -51,10 +51,11 @@ std::string storage() { return env("SIM_STORAGE", "build/storage"); }
 int main() {
     std::sscanf(env("SIM_SIZE", "1072x1448"), "%dx%d", &W, &H);
     std::ifstream f("build/roboto.txt");
-    for (unsigned c; f >> c;) f >> advance[c];
+    for (unsigned c; f >> c;) f >> advance[0][c] >> advance[1][c];
     dama::App app;
     app.start();
     app.show();
+    if (!std::getenv("SIM_SPLASH")) waiting = false, app.tick();  // most scripts begin after the first picture
     std::string line;
     while (!closed && std::getline(std::cin, line)) {
         std::istringstream in(line);

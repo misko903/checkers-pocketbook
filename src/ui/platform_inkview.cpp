@@ -15,10 +15,10 @@ dama::App* app = nullptr;
 
 int colour(int grey) { return grey * 0x010101; }
 
-ifont* font(int size) {
-    static std::map<int, ifont*> fonts;
-    ifont*& f = fonts[size];
-    if (!f) f = OpenFont(DEFAULTFONT, size, 1);
+ifont* font(int size, bool bold) {
+    static std::map<std::pair<int, bool>, ifont*> fonts;
+    ifont*& f = fonts[std::make_pair(size, bold)];
+    if (!f) f = OpenFont(bold ? DEFAULTFONTB : DEFAULTFONT, size, 1);
     return f;
 }
 
@@ -69,13 +69,13 @@ void blit(int x, int y, int w, int h, const unsigned char* pixels) {
     std::memcpy(b->data, pixels, static_cast<size_t>(w) * h);
     DrawBitmap(x, y, b);
 }
-int textWidth(const std::string& s, int size) {
-    SetFont(font(size), BLACK);
+int textWidth(const std::string& s, int size, bool bold) {
+    SetFont(font(size, bold), BLACK);
     return StringWidth(s.c_str());
 }
-void text(int x, int y, const std::string& s, int size, int grey) {
-    const int w = textWidth(s, size);
-    SetFont(font(size), colour(grey));
+void text(int x, int y, const std::string& s, int size, int grey, bool bold) {
+    const int w = textWidth(s, size, bold);
+    SetFont(font(size, bold), colour(grey));
     DrawTextRect(x, y - size, w + size, 2 * size, s.c_str(), ALIGN_LEFT | VALIGN_MIDDLE);
 }
 void update(int x, int y, int w, int h) { PartialUpdate(x, y, w, h); }
