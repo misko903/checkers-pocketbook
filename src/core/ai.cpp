@@ -26,9 +26,9 @@ struct Keys {
 };
 
 struct Level {
-    int depth, ms, noise;
+    int depth, ms, noise, slips;  // slips: so many moves of a hundred are any legal ones
 };
-const Level LEVEL[LEVELS] = {{1, 500, 70}, {3, 800, 25}, {5, 1500, 0}, {9, 2500, 0}, {60, 5000, 0}};
+const Level LEVEL[LEVELS] = {{1, 500, 90, 30}, {1, 500, 70, 0}, {3, 800, 25, 0}, {5, 1500, 0, 0}, {9, 2500, 0, 0}, {60, 5000, 0, 0}};
 
 }  // namespace
 
@@ -126,7 +126,7 @@ Move Engine::think(const Rules& r, const Board& b, int side, int level, const st
     std::vector<Move> root;
     legalMoves(r, b, side, root, true);
     std::shuffle(root.begin(), root.end(), random_);  // not the same game every time
-    if (root.size() == 1) return root[0];
+    if (root.size() == 1 || static_cast<int>(random_() % 100) < l.slips) return root[0];
     Move best = root[0];
     for (int depth = 1; depth <= l.depth; ++depth) {
         int alpha = -INF;

@@ -18,5 +18,14 @@ third repetition of a position or a long play of kings without a capture (`quiet
 **Structure:** `src/core` holds the rules, the opponent, the game and the entry in the menu of the reader, all without
 InkView. `src/ui/app.cpp` draws through the small interface `platform.h`, which has two forms: InkView and a simulator.
 The opponent thinks in its own thread. The game is stored after every move.
+Without the notation (Settings in the menu, kept in `settings.txt`) the board is larger and stands in the middle of the space under the header, whose turn it is stays under it.
+
+**Last move:** a black square where it began, corners where it ended, crosses where pieces were captured. A hint is a search
+of the fifth level, shown by frames and never played. Level 1 plays any legal move in 30 of 100 cases; in files the levels
+are one lower, so games stored before it was added keep their strength. Finished games against the reader are counted in
+`stats.txt`, undo takes the end back.
+
+**Updates:** About only starts PB Community Market, which downloads and verifies new versions. The application itself never
+connects to the internet.
 
 **Out of scope:** playing over a network, control with arrow keys on readers without a touch screen.

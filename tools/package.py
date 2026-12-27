@@ -28,7 +28,7 @@ def build(name):
     open(f'{stubs}/zlib.h', 'w').close()  # inkview.h asks for it and uses nothing of it here
     lib = f'{stubs}/libinkview.so'
     subprocess.check_call(make.ZIG + ['cc', *target, '-shared', '-Wl,-soname,libinkview.so', f'{stubs}/inkview.c', '-o', lib])
-    out = make.program('dama-' + name, SOURCES, target, [lib, '-s', '-lpthread'],
+    out = make.program('dama-' + name, SOURCES, target, [lib, '-s', '-lpthread', '-ldl'],
                        [*fast, '-isystem', 'build/sdk', '-isystem', stubs, f'-DDAMA_VERSION="{VERSION}"'], '')
     with open(out, 'rb') as f:  # the market reads the version from the program: the only x.y.z between zeros
         found = {v.decode() for v in re.findall(rb'(?<=\0)v?(\d+\.\d+\.\d+)(?=\0)', f.read())}

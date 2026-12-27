@@ -44,6 +44,12 @@ void update(int x, int y, int w, int h) { std::printf("U %d %d %d %d\n", x, y, w
 void updateAll() { std::printf("U 0 0 %d %d full\n", W, H); }
 void timer(int) { waiting = true; }
 void close() { closed = true; std::printf("closed\n"); }
+bool openMarket() {
+    const bool there = std::ifstream(storage() + "/applications/market.app").good();
+    if (there) std::printf("market\n");
+    return there;
+}
+std::string version() { return "1.2.3"; }
 std::string language() { return env("SIM_LANG", "sk"); }
 std::string storage() { return env("SIM_STORAGE", "build/storage"); }
 }
@@ -64,6 +70,10 @@ int main() {
         in >> cmd;
         if (cmd == "tap") { in >> x >> y; app.tap(x, y); }
         else if (cmd == "back") app.back();
+        else if (cmd == "menu") app.menu();
+        else if (cmd == "home") app.home();
+        else if (cmd == "previous") app.previous();
+        else if (cmd == "next") app.next();
         else if (cmd == "tick") { waiting = false; app.tick(); }
         else if (cmd == "wait") while (waiting && !closed) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); waiting = false; app.tick(); }
         else if (cmd == "kill") { std::fflush(stdout); std::_Exit(0); }  // as when the battery dies

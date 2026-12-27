@@ -12,7 +12,7 @@ struct Settings {
     Variant variant = Variant::Slovak;
     bool reader = true;       // the opponent is the reader, else a second player
     int human = WHITE_SIDE;   // against the reader
-    int level = 1;            // from 0
+    int level = 2;            // from 0; stored one lower, as before the level for children was added
     std::string text() const;
     bool parse(const std::string& s);
 };
@@ -34,6 +34,8 @@ public:
     bool play(const Move& m);  // false when it is not legal
     bool canUndo() const { return undoCount() > 0; }
     void undo();  // against the reader back to the player's own move
+    bool canRedo() const { return !undone_.empty(); }
+    void redo();  // what the last undo took back; another move forgets it
 
     std::string save() const;
     static bool load(const std::string& text, Game& out);
@@ -44,7 +46,7 @@ private:
     Settings s_;
     std::vector<Board> boards_;
     std::vector<uint64_t> hashes_;
-    std::vector<Move> moves_, legal_;
+    std::vector<Move> moves_, legal_, undone_;
     Result result_ = Result::Open;
 };
 

@@ -8,6 +8,7 @@
 #include "files.h"
 #include "i18n.h"
 #include "platform.h"
+#include "qr.h"
 #include "shapes.h"
 
 namespace dama {
@@ -16,9 +17,15 @@ namespace {
 
 enum { LEFT, CENTER, RIGHT };
 const int DARK = 150, GRID = 60;
+const char* const ADDRESS = "github.com/misko903/checkers-pocketbook";
+const char* const MARKET_ADDRESS = "github.com/misko903/pocketbook-market";
+const int HINT_LEVEL = 4;
+// what is on a square, together with the piece + 2
+enum { PIECE = 7, FROM = 8, TO = 16, TAKEN = 32, TARGET = 64, CHOSEN = 128, MUST = 256, HINTED = 512 };
 
 std::string dir() { return pf::storage() + "/system/dama"; }
 std::string gameFile() { return dir() + "/game.txt"; }
+std::string statsFile() { return dir() + "/stats.txt"; }
 std::string settingsFile() { return dir() + "/settings.txt"; }
 
 std::string upper(std::string s) {  // ASCII and the accented letters of Latin-1
@@ -40,12 +47,18 @@ void App::start() {
     setLang(pf::language());
     makeDirs(dir());
     std::string text;
-    if (readFile(settingsFile(), text)) chosen_.parse(text);
+    if (readFile(settingsFile(), text)) {
+        chosen_.parse(text);
+        notes_ = text.find("\nnotes 0") == std::string::npos;
+        const size_t at = text.find("\nboard ");
+        if (at != std::string::npos) seats_ = std::max(0, std::min(text[at + 7] - '0', SEATS - 1));
+    }
+    if (readFile(statsFile(), text)) stats_.parse(text);
     game_ = Game(chosen_);
     hadGame_ = readFile(gameFile(), atStart_);
     if (hadGame_ && Game::load(atStart_, game_) && game_.result() == Result::Open) {
         chosen_ = game_.settings();
-        begun_ = true;
+        begun_ = resumed_ = true;
         logLine("game: goes on after " + std::to_string(game_.moves().size()) + " moves");
     } else {
         logLine(hadGame_ ? "game: the stored one is finished or damaged" : "game: none is stored");
@@ -79,6 +92,7 @@ void App::exit() {
 void App::leave(bool save) {
     discard_ = !save;
     stopThinking();
+    if (!save && resumedEnd_ && stats_.add(*resumedEnd_, -1)) writeFile(statsFile(), stats_.text());
     if (save) store();
     else if (hadGame_) writeFile(gameFile(), atStart_);
     else std::remove(gameFile().c_str());
@@ -168,11 +182,10 @@ void App::text(int x, int y, const std::string& s, int size, int align, int grey
 
 int App::squareAt(int col, int row) const {
     const int n = game_.rules().n;
-    const bool turned = game_.settings().reader && game_.settings().human == BLACK_SIDE;
+    const bool turned = game_.settings().reader ? game_.settings().human == BLACK_SIDE : turning() && game_.side() == BLACK_SIDE;
     return turned ? row * n + n - 1 - col : (n - 1 - row) * n + col;
 }
 
-// What is on a square: the piece, 10 the last move began here, 20 a target, 40 chosen, 80 it has to capture.
 int App::signature(int col, int row) const {
     const int sq = squareAt(col, row);
     int piece = game_.board().c[sq];
@@ -182,14 +195,20 @@ int App::signature(int col, int row) const {
         if (sq == path_.back()) piece = game_.board().c[path_[0]];
     }
     int s = piece + 2;
-    if (!game_.moves().empty() && game_.moves().back().from() == sq && !piece) s += 10;
+    if (!game_.moves().empty()) {
+        const Move& last = game_.moves().back();
+        if (last.to() == sq && piece) s |= TO;
+        else if (last.from() == sq && !piece) s |= FROM;
+        else if (!piece && std::count(last.cap, last.cap + last.caps, sq)) s |= TAKEN;
+    }
     if (thinking_ || game_.readersTurn() || game_.result() != Result::Open) return s;
-    if (chosen && sq == path_.back()) s += 40;
+    if (hint_.len) return std::count(hint_.path, hint_.path + hint_.len, sq) ? s | HINTED : s;
+    if (chosen && sq == path_.back()) s |= CHOSEN;
     for (const Move& m : game_.legal()) {
         if (chosen) {
-            if (m.len > path_.size() && std::equal(path_.begin(), path_.end(), m.path) && m.path[path_.size()] == sq) return s + 20;
+            if (m.len > path_.size() && std::equal(path_.begin(), path_.end(), m.path) && m.path[path_.size()] == sq) return s | TARGET;
         } else if (m.caps && m.from() == sq) {
-            return s + 80;
+            return s | MUST;
         }
     }
     return s;
@@ -197,15 +216,16 @@ int App::signature(int col, int row) const {
 
 void App::drawCell(int col, int row) {
     const int x = boardX_ + col * cell_, y = boardY_ + row * cell_, n = game_.rules().n;
-    int s = signature(col, row);
-    const bool must = s >= 80, chosen = !must && s >= 40;
-    s %= 40;
-    const bool target = s >= 20, from = s % 20 >= 10;
-    const int piece = s % 10 - 2;
+    const int s = signature(col, row), piece = (s & PIECE) - 2;
+    const bool from = s & FROM;
     const int back = from ? 0 : (col + row) % 2 ? DARK : 255;
     if (piece) {
-        std::vector<unsigned char>& p = sprites_[std::make_pair(piece, cell_)];
-        if (p.empty()) p = shapes::piece(piece, cell_, std::max(1, (u(2000) + 500) / 1000), DARK);
+        const bool over = piece < 0 && !game_.settings().reader && seats_ == Opposite;  // upside down
+        std::vector<unsigned char>& p = sprites_[std::make_pair(piece, over ? -cell_ : cell_)];
+        if (p.empty()) {
+            p = shapes::piece(piece, cell_, std::max(1, (u(2000) + 500) / 1000), DARK);
+            if (over) std::reverse(p.begin(), p.end());
+        }
         blit(x, y, cell_, cell_, p);
     } else {
         fill(x, y, cell_, cell_, back);
@@ -214,9 +234,19 @@ void App::drawCell(int col, int row) {
     fill(x, y, 1, cell_, GRID);
     if (row == n - 1) fill(x, y + cell_, cell_ + 1, 1, GRID);
     if (col == n - 1) fill(x + cell_, y, 1, cell_, GRID);
-    if (chosen) frame(x + 1, y + 1, cell_ - 1, cell_ - 1, u(6), 0);
-    if (must) frame(x + u(4), y + u(4), cell_ - 2 * u(4), cell_ - 2 * u(4), std::max(2, u(3)), 255);
-    if (target) {
+    if (s & TAKEN) {  // a cross where a captured piece stood
+        const int arm = cell_ / 7, t = std::max(2, u(5));
+        for (int i = -arm; i <= arm; ++i)
+            for (int way : {-1, 1}) fill(x + cell_ / 2 + i - t / 2, y + cell_ / 2 + way * i - t / 2, t, t, 0);
+    }
+    if (s & TO) {  // corners around the piece that moved last
+        const int d = u(5), t = std::max(2, u(5)), arm = cell_ / 5, x1 = x + cell_ - d, y1 = y + cell_ - d;
+        for (int cx : {x + d, x1 - arm}) fill(cx, y + d, arm, t, 0), fill(cx, y1 - t, arm, t, 0);
+        for (int cy : {y + d, y1 - arm}) fill(x + d, cy, t, arm, 0), fill(x1 - t, cy, t, arm, 0);
+    }
+    if (s & (CHOSEN | HINTED)) frame(x + 1, y + 1, cell_ - 1, cell_ - 1, u(6), 0);
+    if (s & MUST) frame(x + u(4), y + u(4), cell_ - 2 * u(4), cell_ - 2 * u(4), std::max(2, u(3)), 255);
+    if (s & TARGET) {
         const int r = cell_ / 7;
         rounded({x + cell_ / 2 - r, y + cell_ / 2 - r, 2 * r, 2 * r}, r, 2, from ? 255 : 0, from ? 255 : 0);
     }
@@ -242,8 +272,9 @@ void App::drawBase() {
 }
 
 void App::drawNotes() {
-    const int top = boardY_ + u(840) + u(52), line = u(48), h = pf::height() - top;
+    const int top = notesTop(), line = u(48), h = pf::height() - top;
     fill(0, top, pf::width(), h, 255);
+    if (!notes_) return drawStatus();
     const int count = static_cast<int>(game_.moves().size()), lines = std::max(1, (h - u(20)) / line);
     const int current = count / 2, first = std::max(0, current - lines + 1);
     for (int i = first; i <= current; ++i) {
@@ -264,19 +295,25 @@ std::string App::status() const {
         default: break;
     }
     if (game_.readersTurn()) return T("thinking");
+    if (hinting_) return T("hint_wait");
+    if (hint_.len) return std::string(T("hint")) + " " + moveText(game_.rules(), hint_);
     if (game_.legal()[0].caps) return T("must_capture");
     if (game_.settings().reader) return T("your_turn");
     return T(game_.side() == WHITE_SIDE ? "turn_white" : "turn_black");
 }
 
-void App::drawStatus() { text(pf::width() - u(36), boardY_ + u(840) + u(90), status(), 32, RIGHT, 0, u(440)); }
+void App::drawStatus() {
+    const int y = notesTop() + u(38);
+    if (notes_) text(pf::width() - u(36), y, status(), 32, RIGHT, 0, u(440));
+    else text(pf::width() / 2, y, status(), 32, CENTER, 0, pf::width() - u(80));
+}
 
 void App::draw(bool full) {
     const int n = game_.rules().n;
     unit_ = std::min(pf::width() * 1000 / 1072, pf::height() * 1000 / 1448);
-    cell_ = u(840) / n;
+    cell_ = side() / n;
     boardX_ = (pf::width() - cell_ * n) / 2;
-    boardY_ = u(112);
+    boardY_ = notes_ ? u(112) : u(101) + (pf::height() - u(101) - cell_ * n) / 2;
     clip_ = {0, 0, pf::width(), pf::height()};
     shade_ = window_ == Window::None ? 100 : 35;
     if (window_ != Window::NewGame && window_ != Window::Splash) drawBase();
@@ -287,6 +324,9 @@ void App::draw(bool full) {
     if (window_ == Window::NewGame) drawNewGame();
     if (window_ == Window::Over) drawOver();
     if (window_ == Window::Note) drawNote();
+    if (window_ == Window::About) drawAbout();
+    if (window_ == Window::Settings) drawSettings();
+    if (window_ == Window::Stats) drawStats();
     shown_.clear();
     for (int i = 0; i < n * n; ++i) shown_.push_back(signature(i % n, i / n));
     if (full) pf::updateAll();
@@ -329,14 +369,21 @@ void App::drawMenu() {
         {"menu_new", true, [this] { setWindow(Window::NewGame); }},
         {"menu_continue", true, [this] { setWindow(Window::None); }},
         {"menu_undo", game_.canUndo(), [this] { undo(); }},
+        {"menu_hint", game_.result() == Result::Open && !game_.readersTurn(), [this] { hint(); }},
+        {"menu_settings", true, [this] { setWindow(Window::Settings); }},
+        {"menu_stats", true, [this] { setWindow(Window::Stats); }},
         {"menu_save", true, [this] { leave(true); }},
         {"menu_quit", true, [this] { leave(false); }},
+        {"menu_about", true, [this] {
+             marketMissing_ = false;
+             setWindow(Window::About);
+         }},
     };
     int w = u(344);
     for (const Item& i : items) w = std::max(w, pf::textWidth(T(i.key), u(35)));
     w = std::min(w + u(106), pf::width() - u(80));
     const int line = u(96), count = static_cast<int>(items.size()), h = count * line + u(30);
-    const Rect r = {(pf::width() - w) / 2, u(420), w, h};
+    const Rect r = {(pf::width() - w) / 2, u(300), w, h};
     openWindow(r);
     for (int i = 0; i < count; ++i) {
         const int y = r.y + u(15) + i * line;
@@ -448,6 +495,79 @@ void App::drawOver() {
     buttons_.push_back({{r.x + r.w / 2, foot, r.w / 2, h}, [this] { setWindow(Window::NewGame); }});
 }
 
+void App::drawAbout() {
+    const Rect r = {(pf::width() - u(900)) / 2, u(300), u(900), u(850)};
+    const int middle = r.x + r.w / 2, wide = r.w - u(80);
+    openWindow(r);
+    text(middle, r.y + u(70), std::string(T("title")) + " " + pf::version(), 40, CENTER, 0, wide, true);
+    text(middle, r.y + u(130), T("about_what"), 30, CENTER, 0, wide);
+    text(middle, r.y + u(215), T(marketMissing_ ? "market_missing" : "about_where"), 30, CENTER, 0, wide, marketMissing_);
+    const char* const address = marketMissing_ ? MARKET_ADDRESS : ADDRESS;
+    QrCode qr;
+    if (makeQr(std::string("https://") + address, qr)) {
+        const int dot = u(340) / (qr.size + 2 * QR_QUIET), all = dot * (qr.size + 2 * QR_QUIET);
+        const int x = middle - all / 2, y = r.y + u(240);
+        fill(x, y, all, all, 255);  // nothing of the board may shine through the code
+        for (int j = 0; j < qr.size; ++j)
+            for (int i = 0; i < qr.size; ++i)
+                if (qr.at(i, j)) fill(x + (i + QR_QUIET) * dot, y + (j + QR_QUIET) * dot, dot, dot, 0);
+    }
+    text(middle, r.y + u(610), address, 32, CENTER, 0, wide, true);
+    text(middle, r.y + u(685), T("about_market"), 30, CENTER, 0, wide);
+    foot(r, u(100));
+    if (marketMissing_) return;
+    // Close keeps the left third
+    const int y = r.y + r.h - u(100), left = r.x + r.w / 3;
+    fill(r.x + u(8), y + 1, r.w - 2 * u(8), u(80), 255);
+    fill(left, y, 1, u(86), 0);
+    text(r.x + r.w / 6, y + u(46), T("close"), 35, CENTER, 0, r.w / 3 - u(40));
+    text((left + r.x + r.w) / 2, y + u(46), T("update"), 35, CENTER, 0, r.w * 2 / 3 - u(60));
+    buttons_ = {{{r.x, y, r.w / 3, u(100)}, [this] { setWindow(Window::None); }}, {{left, y, r.w * 2 / 3, u(100)}, [this] { update(); }}};
+}
+
+void App::foot(const Rect& r, int height) {
+    const int y = r.y + r.h - height;
+    fill(r.x + u(30), y, r.w - 2 * u(30), 1, 0);
+    text(r.x + r.w / 2, y + height / 2 - u(4), T("close"), 35, CENTER, 0, r.w - u(80));
+    buttons_.push_back({{r.x, y, r.w, height}, [this] { setWindow(Window::None); }});
+}
+
+void App::drawSettings() {
+    const Rect r = {(pf::width() - u(860)) / 2, u(380), u(860), u(540)};
+    const int middle = r.x + r.w / 2;
+    openWindow(r);
+    text(middle, r.y + u(65), T("menu_settings"), 40, CENTER, 0, r.w - u(80), true);
+    const auto row = [&](int y, const char* name, const std::string& value, int& setting, int count) {
+        text(middle, r.y + u(y), T(name), 30, CENTER, 60, r.w - u(80));
+        text(middle, r.y + u(y + 55), T(value), 34, CENTER, 0, r.w - u(230), true);
+        for (int by : {-1, 1})
+            arrow(by < 0 ? r.x + u(60) : r.x + r.w - u(60), r.y + u(y + 55), by, [this, &setting, count, by] {
+                setting = (setting + by + count) % count;
+                storeSettings();
+                draw(false);
+            });
+    };
+    row(145, "notation", notes_ ? "notation_on" : "notation_off", notes_, 2);
+    row(290, "players2", "board" + std::to_string(seats_), seats_, SEATS);
+    foot(r, u(100));
+}
+
+void App::drawStats() {
+    const int line = u(66);
+    const Rect r = {(pf::width() - u(860)) / 2, u(330), u(860), u(260) + LEVELS * line};
+    openWindow(r);
+    text(r.x + r.w / 2, r.y + u(65), T("menu_stats"), 40, CENTER, 0, r.w - u(80), true);
+    const char* const heads[] = {"level", "stats_won", "stats_lost", "stats_drawn"};
+    const auto x = [&](int column) { return r.x + u(column ? 220 + 175 * column : 170); };
+    for (int c = 0; c < 4; ++c) text(x(c), r.y + u(130), T(heads[c]), 30, CENTER, 60, u(c ? 165 : 250));
+    for (int i = 0; i < LEVELS; ++i) {
+        const int y = r.y + u(190) + i * line - u(6);
+        text(x(0), y, std::to_string(i + 1), 34, CENTER, 0, 0, true);
+        for (int c = 0; c < 3; ++c) text(x(c + 1), y, std::to_string(stats_.count(i, static_cast<Stats::Kind>(c))), 34, CENTER);
+    }
+    foot(r, u(100));
+}
+
 void App::drawNote() {
     const Rect r = {(pf::width() - u(860)) / 2, u(420), u(860), u(290)};
     openWindow(r);
@@ -505,8 +625,35 @@ void App::menu() {
     else back();
 }
 
+void App::home() {
+    if (window_ == Window::Splash) endSplash();
+    leave(true);
+}
+
+void App::previous() {
+    if (window_ == Window::Splash) return endSplash();
+    if (window_ == Window::None && game_.canUndo()) undo();
+}
+
+void App::next() {
+    if (window_ == Window::Splash) return endSplash();
+    if (window_ != Window::None || game_.result() != Result::Open || hinting_ || hint_.len) return;
+    if (!game_.canRedo()) {
+        if (!game_.readersTurn()) hint();
+        return;
+    }
+    stopThinking();
+    path_.clear();
+    game_.redo();
+    played();
+}
+
 void App::tapSquare(int sq) {
-    if (game_.result() != Result::Open || game_.readersTurn()) return;
+    if (game_.result() != Result::Open || game_.readersTurn() || hinting_) return;
+    if (hint_.len) {
+        hint_ = Move();
+        showNotes();
+    }
     const Move *next = nullptr, *whole = nullptr;
     const Move* direct = nullptr;  // the last square of a capture was tapped at once
     int results = 0;
@@ -543,26 +690,51 @@ void App::tapSquare(int sq) {
 
 void App::played() {
     store();
-    refresh();
-    drawNotes();
-    const int top = boardY_ + u(840) + u(52);
-    pf::update(0, top, pf::width(), pf::height() - top);
+    hint_ = Move();
+    if (stats_.add(game_, 1)) {
+        writeFile(statsFile(), stats_.text());
+        if (resumed_) resumedEnd_.reset(new Game(game_));
+    }
+    if (turning()) draw(false);
+    else refresh(), showNotes();
     if (game_.result() != Result::Open) setWindow(Window::Over);
     else think();
 }
 
 void App::undo() {
     stopThinking();
+    if (stats_.add(game_, -1)) {  // the end is taken back too
+        writeFile(statsFile(), stats_.text());
+        if (resumed_) resumedEnd_.reset();
+    }
     game_.undo();
     store();
     setWindow(Window::None);
     think();
 }
 
+void App::showNotes() {
+    drawNotes();
+    pf::update(0, notesTop(), pf::width(), pf::height() - notesTop());
+}
+
+void App::update() {
+    store();
+    if (pf::openMarket()) return pf::close();
+    marketMissing_ = true;
+    draw(false);
+}
+
+// Kept also when the game is left without saving.
+void App::storeSettings() {
+    if (!writeFile(settingsFile(), chosen_.text() + (notes_ ? "\nnotes 1" : "\nnotes 0") + "\nboard " + std::to_string(seats_) + "\n")) logLine("cannot write the settings");
+}
+
 void App::newGame() {
     stopThinking();
     game_ = Game(chosen_);
-    writeFile(settingsFile(), chosen_.text() + "\n");
+    resumed_ = false;
+    storeSettings();
     begun_ = true;
     store();
     setWindow(Window::None);
@@ -572,13 +744,22 @@ void App::newGame() {
 // --- the reader's move -----------------------------------------------------------------------
 
 void App::think() {
-    if (thinking_ || !game_.readersTurn() || window_ == Window::NewGame) return;
+    if (!thinking_ && game_.readersTurn() && window_ != Window::NewGame) search(game_.settings().level);
+}
+
+void App::hint() {
+    if (!thinking_) hinting_ = true, hint_ = Move();
+    setWindow(Window::None);
+    if (hinting_ && !thinking_) search(HINT_LEVEL);
+}
+
+void App::search(int level) {
     thinking_ = true;
     stop_ = false;
     done_ = false;
     const Game game = game_;
-    thread_ = std::thread([this, game] {
-        answer_ = engine_.think(game.rules(), game.board(), game.side(), game.settings().level, game.history(), stop_);
+    thread_ = std::thread([this, game, level] {
+        answer_ = engine_.think(game.rules(), game.board(), game.side(), level, game.history(), stop_);
         done_ = true;
     });
     pf::timer(250);
@@ -587,7 +768,8 @@ void App::think() {
 void App::stopThinking() {
     stop_ = true;
     if (thread_.joinable()) thread_.join();
-    thinking_ = false;
+    thinking_ = hinting_ = false;
+    hint_ = Move();
 }
 
 void App::tick() {
@@ -596,6 +778,12 @@ void App::tick() {
     if (!done_ || window_ != Window::None) return pf::timer(250);  // an open window waits
     thread_.join();
     thinking_ = false;
+    if (hinting_) {
+        hinting_ = false;
+        hint_ = answer_;
+        refresh();
+        return showNotes();
+    }
     if (game_.play(answer_)) played();
     else logLine("the move of the reader is not legal");
 }

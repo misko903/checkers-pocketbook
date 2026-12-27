@@ -10,6 +10,7 @@
 
 #include "ai.h"
 #include "game.h"
+#include "stats.h"
 
 namespace dama {
 
@@ -22,11 +23,14 @@ public:
     void tap(int x, int y);
     void back();       // the key Back
     void menu();       // the key Menu
+    void home();       // the key Home
+    void previous();   // the keys for turning pages: takes a move back
+    void next();       // plays it again, without one suggests a move
     void tick();
     void exit();       // the application ends
 
 private:
-    enum class Window { None, Splash, Menu, NewGame, Over, Note };
+    enum class Window { None, Splash, Menu, NewGame, Over, Note, About, Settings, Stats };
     struct Rect {
         int x = 0, y = 0, w = 0, h = 0;
         bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
@@ -49,6 +53,8 @@ private:
     void drawCell(int col, int row);  // on the screen, from the top left
     void drawNotes();
     void drawStatus();
+    int side() const { return u(notes_ ? 840 : 960); }  // of the board
+    int notesTop() const { return boardY_ + side() + u(52); }  // everything under the board
     void openWindow(const Rect& r);
     void drawPicture(bool black);
     void drawSplash();
@@ -56,6 +62,10 @@ private:
     void drawMenu();
     void drawNewGame();
     void drawOver();
+    void drawAbout();
+    void drawSettings();
+    void drawStats();
+    void foot(const Rect& r, int height);  // the button Close at the bottom of a window
     void drawNote();  // the application was added to the games of the reader
     void arrow(int x, int y, int direction, std::function<void()> action);
     void refresh();                   // the changed squares and the notes
@@ -69,6 +79,12 @@ private:
     void tapSquare(int sq);
     void played();
     void undo();
+    void hint();
+    void search(int level);
+    void showNotes();
+    void update();  // the application, through the market
+    void storeSettings();
+    bool turning() const { return !game_.settings().reader && seats_ == Turning; }
     void think();
     void stopThinking();
     void leave(bool save);
@@ -76,6 +92,13 @@ private:
     bool prepareMenu();  // true when the entry is new
 
     Game game_;
+    enum Seats { Fixed, Turning, Opposite, SEATS };  // two players: the board stays, turns, or black pieces face the other side
+    int seats_ = Fixed;
+    Stats stats_;
+    bool resumed_ = false;             // the game is the stored one
+    std::unique_ptr<Game> resumedEnd_;  // its counted end; leaving without saving opens that game again
+    bool marketMissing_ = false;
+    int notes_ = 1;  // the moves are written under the board, else it stands in the middle
     Settings chosen_;  // on the screens of a new game
     int page_ = 0;     // of a new game: players, colour, level with rules
     std::vector<uint8_t> path_;  // the chosen piece and where it has jumped already
@@ -93,7 +116,8 @@ private:
     Engine engine_;
     std::thread thread_;
     std::atomic<bool> stop_{false}, done_{false};
-    bool thinking_ = false;
+    bool thinking_ = false, hinting_ = false;  // hinting: the search is for the player
+    Move hint_;                                // shown when it has a length
     Move answer_;
 };
 

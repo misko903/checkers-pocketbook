@@ -10,18 +10,18 @@ namespace dama {
 
 std::string Settings::text() const {
     std::ostringstream o;
-    o << static_cast<int>(variant) << ' ' << reader << ' ' << human << ' ' << level;
+    o << static_cast<int>(variant) << ' ' << reader << ' ' << human << ' ' << level - 1;
     return o.str();
 }
 
 bool Settings::parse(const std::string& text) {
     int v, r, h, l;
     if (std::sscanf(text.c_str(), "%d %d %d %d", &v, &r, &h, &l) != 4) return false;
-    if (v < 0 || v >= VARIANTS || (h != 1 && h != -1) || l < 0 || l >= LEVELS) return false;
+    if (v < 0 || v >= VARIANTS || (h != 1 && h != -1) || l < -1 || l >= LEVELS - 1) return false;
     variant = static_cast<Variant>(v);
     reader = r != 0;
     human = h;
-    level = l;
+    level = l + 1;
     return true;
 }
 
@@ -40,6 +40,7 @@ bool Game::play(const Move& m) {
     Board b = board();
     apply(b, move);
     moves_.push_back(move);
+    undone_.clear();
     boards_.push_back(b);
     hashes_.push_back(hashOf(b, side()));
     update();
@@ -76,11 +77,22 @@ int Game::undoCount() const {
 
 void Game::undo() {
     for (int k = undoCount(); k > 0; --k) {
+        undone_.push_back(moves_.back());
         moves_.pop_back();
         boards_.pop_back();
         hashes_.pop_back();
     }
     update();
+}
+
+void Game::redo() {
+    std::vector<Move> rest = undone_;
+    do {
+        const Move m = rest.back();
+        rest.pop_back();
+        if (!play(m)) return;
+        undone_ = rest;
+    } while (!rest.empty() && readersTurn());
 }
 
 std::string Game::save() const {

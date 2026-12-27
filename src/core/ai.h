@@ -9,7 +9,7 @@
 
 namespace dama {
 
-const int LEVELS = 5;
+const int LEVELS = 6;  // the first one is for children, it makes mistakes
 
 uint64_t hashOf(const Board& b, int side);
 

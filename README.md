@@ -7,15 +7,20 @@ Draughts for PocketBook e-readers that look and feel like the built-in chess. Un
 ![A game, the menu, a new game and international draughts](docs/screens.png)
 
 - Four sets of rules: Slovak (Czech), Russian, English and international on a 10 × 10 board
-- Against the reader on five levels, or two players on one reader
+- Against the reader on six levels, the first one for children, or two players on one reader: the board can turn to the
+  player, or black pieces face the opponent across the table
+- The last move is marked, the reader can suggest a move and counts won and lost games
+- Keys of the reader: the ones for turning pages take a move back and play it again or suggest one, Menu, Back and Home
 - The game is stored after every move and goes on when you open the application again
-- Undo, notation, choice of the colour
+- Undo, choice of the colour, notation that can be hidden: the board then stands in the middle
 - English, Czech, French, German, Italian, Polish, Slovak and Spanish, by the language of the reader
 
-**Status:** a test version. Tried on the PB634 (Verse Pro, firmware 6.10); other models have not been tried, the build for
+**Status:** a test version. Tried on the PB634 (Verse Pro, firmware 6.10), the last time version 0.1.4; other models have not been tried, the build for
 the RK3566 chip (InkPad One, Verta, PocketBook Q) neither.
 
 ## Install
+
+It is also in the [PB Community Market](https://github.com/misko903/pocketbook-market), which brings new versions too. By hand:
 
 1. Unpack [checkers-pocketbook.zip](https://github.com/misko903/checkers-pocketbook/releases/latest/download/checkers-pocketbook.zip) and copy the folder `applications` to the storage of the reader.
 2. Disconnect the reader, turn it off completely and on again. The application is among your own ones, without an icon.

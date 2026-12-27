@@ -13,6 +13,8 @@ void update(int x, int y, int w, int h);                            // shows the
 void updateAll();                                                   // with the full refresh of e-ink
 void timer(int ms);  // calls App::tick once
 void close();
+bool openMarket();  // starts PB Community Market; false when it is not installed
+std::string version();  // of the application
 std::string language();
 std::string storage();  // root of the storage of the reader
 }  // namespace pf
