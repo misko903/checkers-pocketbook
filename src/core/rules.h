@@ -28,7 +28,9 @@ struct Board {
     int8_t c[100];  // 0 empty, 1 man, 2 king, negative for Black
     bool operator==(const Board& o) const;
 };
-Board startBoard(const Rules& r);
+// fewer: so many men are missing in the first row of White, of Black when negative; at most MAX_FEWER.
+const int MAX_FEWER = 3;
+Board startBoard(const Rules& r, int fewer = 0);
 
 struct Move {
     uint8_t len = 0, caps = 0;
@@ -43,6 +45,8 @@ struct Move {
 // All legal moves. With unique only one of those that differ just in the way.
 void legalMoves(const Rules& r, const Board& b, int side, std::vector<Move>& out, bool unique);
 void apply(Board& b, const Move& m);
+// The key of the text why an own piece cannot move now, empty when it can or when there is no such piece.
+std::string whyNot(const Rules& r, const Board& b, int side, int sq);
 
 std::string squareName(const Rules& r, int sq);
 std::string moveText(const Rules& r, const Move& m);

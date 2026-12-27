@@ -18,12 +18,17 @@ const Rules& rulesOf(Variant v) {
 
 bool Board::operator==(const Board& o) const { return std::memcmp(c, o.c, sizeof c) == 0; }
 
-Board startBoard(const Rules& r) {
+Board startBoard(const Rules& r, int fewer) {
     Board b;
     std::memset(b.c, 0, sizeof b.c);
     for (int row = 0; row < r.n; ++row)
         for (int col = row % 2; col < r.n; col += 2)
             b.c[row * r.n + col] = row < r.rows ? 1 : row >= r.n - r.rows ? -1 : 0;
+    // the middle of the first row goes first: the way to a king is open there
+    for (int i = 0; i < (fewer < 0 ? -fewer : fewer); ++i) {
+        const int sq = 2 * ((i + 1) % 3);  // c1, e1, a1
+        b.c[fewer > 0 ? sq : r.n * r.n - 1 - sq] = 0;
+    }
     return b;
 }
 
@@ -160,6 +165,24 @@ void apply(Board& b, const Move& m) {
     for (int i = 0; i < m.caps; ++i) b.c[m.cap[i]] = 0;
     if (m.promotes && (p == 1 || p == -1)) p = static_cast<int8_t>(p * 2);
     b.c[m.to()] = p;
+}
+
+std::string whyNot(const Rules& r, const Board& b, int side, int sq) {
+    if (b.c[sq] * side <= 0) return "";
+    const auto from = [sq](const std::vector<Move>& moves) {
+        for (const Move& m : moves)
+            if (m.from() == sq) return true;
+        return false;
+    };
+    std::vector<Move> moves;
+    legalMoves(r, b, side, moves, true);
+    if (moves.empty() || from(moves)) return "";
+    if (!moves[0].caps) return "why_blocked";
+    if (r.queenFirst && b.c[sq] == side && b.c[moves[0].from()] == 2 * side) return "why_king";
+    Rules any = r;
+    any.most = false;
+    legalMoves(any, b, side, moves, true);
+    return from(moves) ? "why_most" : "why_other";
 }
 
 std::string squareName(const Rules& r, int sq) {

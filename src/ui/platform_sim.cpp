@@ -70,6 +70,7 @@ int main() {
         in >> cmd;
         if (cmd == "tap") { in >> x >> y; app.tap(x, y); }
         else if (cmd == "back") app.back();
+        else if (cmd == "pause") std::this_thread::sleep_for(std::chrono::seconds(1));
         else if (cmd == "menu") app.menu();
         else if (cmd == "home") app.home();
         else if (cmd == "previous") app.previous();

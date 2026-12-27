@@ -11,22 +11,24 @@ namespace dama {
 std::string Settings::text() const {
     std::ostringstream o;
     o << static_cast<int>(variant) << ' ' << reader << ' ' << human << ' ' << level - 1;
+    if (fewer) o << ' ' << fewer;
     return o.str();
 }
 
 bool Settings::parse(const std::string& text) {
-    int v, r, h, l;
-    if (std::sscanf(text.c_str(), "%d %d %d %d", &v, &r, &h, &l) != 4) return false;
-    if (v < 0 || v >= VARIANTS || (h != 1 && h != -1) || l < -1 || l >= LEVELS - 1) return false;
+    int v, r, h, l, f = 0;
+    if (std::sscanf(text.c_str(), "%d %d %d %d %d", &v, &r, &h, &l, &f) < 4) return false;
+    if (v < 0 || v >= VARIANTS || (h != 1 && h != -1) || l < -1 || l >= LEVELS - 1 || f < -MAX_FEWER || f > MAX_FEWER) return false;
     variant = static_cast<Variant>(v);
     reader = r != 0;
     human = h;
     level = l + 1;
+    fewer = f;
     return true;
 }
 
 Game::Game(const Settings& s) : s_(s) {
-    boards_.push_back(startBoard(rules()));
+    boards_.push_back(startBoard(rules(), s.fewer));
     hashes_.push_back(hashOf(board(), side()));
     update();
 }
@@ -50,11 +52,15 @@ bool Game::play(const Move& m) {
 void Game::update() {
     legalMoves(rules(), board(), side(), legal_, false);
     result_ = Result::Open;
+    end_ = End::None;
     if (legal_.empty()) {
         result_ = side() == WHITE_SIDE ? Result::Black : Result::White;
+        end_ = End::Captured;
+        for (int8_t p : board().c)
+            if (p * side() > 0) end_ = End::Blocked;
         return;
     }
-    if (std::count(hashes_.begin(), hashes_.end(), hashes_.back()) >= 3) result_ = Result::Draw;
+    if (std::count(hashes_.begin(), hashes_.end(), hashes_.back()) >= 3) result_ = Result::Draw, end_ = End::Repeated;
     int quiet = 0;
     for (size_t i = moves_.size(); i-- > 0; ++quiet) {
         const int p = boards_[i].c[moves_[i].from()];
@@ -63,7 +69,10 @@ void Game::update() {
     int pieces = 0;
     bool man = false;
     for (int8_t p : board().c) pieces += p != 0, man = man || p == 1 || p == -1;
-    if (quiet >= rules().quietPlies || (quiet >= 10 && pieces == 2 && !man)) result_ = Result::Draw;
+    if (quiet >= rules().quietPlies || (quiet >= 10 && pieces == 2 && !man)) {
+        result_ = Result::Draw;
+        if (end_ == End::None) end_ = End::Quiet;
+    }
 }
 
 int Game::undoCount() const {
@@ -104,6 +113,7 @@ std::string Game::save() const {
         for (int i = 0; i < m.caps; ++i) o << ' ' << int(m.cap[i]);
         o << '\n';
     }
+    if (hinted_) o << "hinted\n";
     o << "end\n";
     return o.str();
 }
@@ -118,6 +128,10 @@ bool Game::load(const std::string& text, Game& out) {
         if (line == "end") {
             out = g;
             return true;
+        }
+        if (line == "hinted") {
+            g.setHinted();
+            continue;
         }
         Move m;
         std::istringstream part(line);

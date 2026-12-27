@@ -9,8 +9,10 @@ Draughts for PocketBook e-readers that look and feel like the built-in chess. Un
 - Four sets of rules: Slovak (Czech), Russian, English and international on a 10 × 10 board
 - Against the reader on six levels, the first one for children, or two players on one reader: the board can turn to the
   player, or black pieces face the opponent across the table
-- The last move is marked, the reader can suggest a move and counts won and lost games
-- Keys of the reader: the ones for turning pages take a move back and play it again or suggest one, Menu, Back and Home
+- The stronger player can begin with one to three men fewer
+- The last move is marked, the reader counts won and lost games and can suggest a move (off at first, see Settings)
+- Review of a game move by move, rules explained with pictures
+- Keys of the reader: the ones for turning pages take a move back and play it again, Menu, Back and Home
 - The game is stored after every move and goes on when you open the application again
 - Undo, choice of the colour, notation that can be hidden: the board then stands in the middle
 - English, Czech, French, German, Italian, Polish, Slovak and Spanish, by the language of the reader

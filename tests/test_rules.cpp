@@ -69,3 +69,11 @@ TEST(all_ways_are_kept_for_the_player) {
     EQ(mv(SK, p, 1, false), "a1:c3:g7 a1:c3:h8 a1:d4:g7 a1:d4:h8 a1:e5:g7 a1:e5:h8");
 }
 TEST(approved_picture) { EQ(mv(SK, "w c1 e1 g1 b2 d2 h2 a3 b4 e3 g3 Kh6 b b8 d8 f8 h8 a7 c7 g7 b6 f6 d4"), "e3:c5"); }
+TEST(why_a_piece_cannot_move) {
+    const auto why = [](Variant v, const char* p, const char* sq) { const Rules& r = rulesOf(v); return whyNot(r, position(r, p), 1, (sq[1] - '1') * r.n + sq[0] - 'a'); };
+    EQ(why(Variant::Slovak, "w c1 b2 d2 b h8", "c1"), "why_blocked"); EQ(why(Variant::Slovak, "w c1 b2 d2 b h8", "b2"), "");
+    EQ(why(Variant::Slovak, "w c1 b2 d2 b h8", "h8"), ""); EQ(why(Variant::Slovak, "w c1 b2 d2 b h8", "e5"), "");
+    EQ(why(Variant::Slovak, "w c3 g1 b d4", "g1"), "why_other"); EQ(why(Variant::Slovak, "w c3 g1 b d4", "c3"), "");
+    EQ(why(Variant::International, "w a1 c5 g1 b b2 d4", "c5"), "why_most"); EQ(why(Variant::International, "w a1 c5 g1 b b2 d4", "g1"), "why_other");
+    const Rules& r = rulesOf(Variant::Slovak); Board b = position(r, "w a1 a3 b b2 b4"); b.c[0] = 2; EQ(whyNot(r, b, 1, 2 * 8), "why_king"); EQ(whyNot(r, b, 1, 0), "");
+}

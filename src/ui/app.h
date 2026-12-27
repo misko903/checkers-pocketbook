@@ -10,6 +10,7 @@
 
 #include "ai.h"
 #include "game.h"
+#include "lessons.h"
 #include "stats.h"
 
 namespace dama {
@@ -30,7 +31,7 @@ public:
     void exit();       // the application ends
 
 private:
-    enum class Window { None, Splash, Menu, NewGame, Over, Note, About, Settings, Stats };
+    enum class Window { None, Splash, Menu, NewGame, Over, Note, About, Settings, Stats, Rules, Confirm };
     struct Rect {
         int x = 0, y = 0, w = 0, h = 0;
         bool has(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
@@ -56,7 +57,7 @@ private:
     int side() const { return u(notes_ ? 840 : 960); }  // of the board
     int notesTop() const { return boardY_ + side() + u(52); }  // everything under the board
     void openWindow(const Rect& r);
-    void drawPicture(bool black);
+    void drawPicture(bool black, int up = 0);
     void drawSplash();
     void endSplash();
     void drawMenu();
@@ -65,6 +66,11 @@ private:
     void drawAbout();
     void drawSettings();
     void drawStats();
+    void drawRules();
+    void drawLesson(int x, int y, int cell, const dama::Rules& rules, const Lesson& lesson);
+    int paragraph(int x, int y, int w, const std::string& s, int size);
+    void drawConfirm();
+    void drawReview();  // its buttons under the moves
     void foot(const Rect& r, int height);  // the button Close at the bottom of a window
     void drawNote();  // the application was added to the games of the reader
     void arrow(int x, int y, int direction, std::function<void()> action);
@@ -75,6 +81,11 @@ private:
     std::string status() const;
     void setWindow(Window w);
     void openPage(int page);
+    void review(int move);
+    size_t moveShown() const { return review_ >= 0 ? static_cast<size_t>(review_) : game_.moves().size(); }
+    void openRules(Variant v);
+    void closeRules();
+    void askNewGame();  // when another one would be lost
     void newGame();
     void tapSquare(int sq);
     void played();
@@ -98,6 +109,7 @@ private:
     bool resumed_ = false;             // the game is the stored one
     std::unique_ptr<Game> resumedEnd_;  // its counted end; leaving without saving opens that game again
     bool marketMissing_ = false;
+    int hints_ = 0;  // the player may ask for a move
     int notes_ = 1;  // the moves are written under the board, else it stands in the middle
     Settings chosen_;  // on the screens of a new game
     int page_ = 0;     // of a new game: players, colour, level with rules
@@ -107,9 +119,14 @@ private:
     bool hadGame_ = false, discard_ = false, started_ = false;
     Window window_ = Window::None, afterSplash_ = Window::None, afterNote_ = Window::None;
     std::vector<Button> buttons_;
+    int review_ = -1;                                // the game is shown after so many moves
+    std::vector<std::pair<Rect, int>> noteSpots_;    // the written moves on the screen
+    Window rulesFrom_ = Window::None;
+    Variant rulesOf_ = Variant::Slovak;
     int unit_ = 1000, cell_ = 0, boardX_ = 0, boardY_ = 0;
     int shade_ = 100;
-    Rect clip_;
+    Rect clip_, box_;  // box_: the open window
+    std::string why_;  // the key of the text why the tapped piece cannot move
     std::map<std::pair<int, int>, std::vector<unsigned char>> sprites_;
     std::vector<int> shown_;  // signatures of the squares on the screen
 

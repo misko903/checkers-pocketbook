@@ -21,9 +21,16 @@ The opponent thinks in its own thread. The game is stored after every move.
 Without the notation (Settings in the menu, kept in `settings.txt`) the board is larger and stands in the middle of the space under the header, whose turn it is stays under it.
 
 **Last move:** a black square where it began, corners where it ended, crosses where pieces were captured. A hint is a search
-of the fifth level, shown by frames and never played. Level 1 plays any legal move in 30 of 100 cases; in files the levels
+of the fifth level, shown by frames and never played; it is off until switched on in Settings. Level 1 plays any legal move in 30 of 100 cases; in files the levels
 are one lower, so games stored before it was added keep their strength. Finished games against the reader are counted in
 `stats.txt`, undo takes the end back.
+
+**Review** shows the positions of the game one by one and never changes it; the opponent waits with its move until it ends.
+The pictures of the rules mark what `legalMoves` returns, so they cannot differ from the game. With fewer men the first
+row loses c1, e1 and a1 (for Black the opposite squares). A win after a hint is counted in its own column.
+
+A new game asks first when an unfinished one would be lost. An own piece that cannot move says why (`whyNot` in `rules.cpp`). A tap
+beside a window closes it.
 
 **Updates:** About only starts PB Community Market, which downloads and verifies new versions. The application itself never
 connects to the internet.

@@ -1,5 +1,6 @@
 #include "ai.h"
 #include "game.h"
+#include "lessons.h"
 #include "position.h"
 #include "stats.h"
 #include "test.h"
@@ -65,10 +66,41 @@ TEST(statistics) {
     const auto kind = g.result() == Result::Draw ? Stats::Drawn : g.result() == Result::White ? Stats::Won : Stats::Lost;
     EQ(st.count(1, kind), 2); Stats o; o.parse(st.text()); EQ(o.text(), st.text());
     o.add(g, -1); o.add(g, -1); o.add(g, -1); EQ(o.text(), Stats().text()); o.parse("x"); EQ(o.text(), Stats().text());
+    o.parse("0 0 0\n3 2 1\n"); EQ(o.count(1, Stats::Won), 3); EQ(o.count(1, Stats::Hinted), 0); EQ(o.count(1, Stats::Lost), 2); EQ(o.count(1, Stats::Drawn), 1);
+    g.setHinted(); Game copy; CHECK(Game::load(g.save(), copy)); CHECK(copy.hinted()); CHECK(st.add(copy, 1));
+    EQ(st.count(1, g.result() == Result::White ? Stats::Hinted : kind), g.result() == Result::White ? 1 : 3);
 }
 TEST(redo) {
     Settings s; Game g(s); CHECK(!g.canRedo());
     g.play(g.legal()[0]); g.play(g.legal()[0]); g.play(g.legal()[1]); g.play(g.legal()[0]); const std::string whole = g.save();
     g.undo(); g.undo(); EQ((int)g.moves().size(), 0); g.redo(); EQ((int)g.moves().size(), 2); CHECK(g.canRedo()); g.redo(); EQ(g.save(), whole); CHECK(!g.canRedo());
     g.undo(); g.play(g.legal()[0]); CHECK(!g.canRedo());
+}
+TEST(fewer_men) {
+    for (int v = 0; v < VARIANTS; ++v)
+        for (int f = -MAX_FEWER; f <= MAX_FEWER; ++f) {
+            const Rules& r = rulesOf((Variant)v); const Board b = startBoard(r, f), all = startBoard(r); int white = 0, black = 0, gone = 0;
+            for (int i = 0; i < 100; ++i) { white += b.c[i] > 0; black += b.c[i] < 0; gone += all.c[i] && !b.c[i]; }
+            EQ(white - black, -f); EQ(gone, f < 0 ? -f : f);
+        }
+    Settings s; CHECK(s.parse("0 1 1 1 -2")); EQ(s.fewer, -2); EQ(s.text(), "0 1 1 1 -2"); CHECK(!s.parse("0 1 1 1 4")); CHECK(s.parse("0 1 1 1")); EQ(s.fewer, 0);
+}
+TEST(reasons) {
+    Settings s; s.reader = false; Game g(s); Engine e; int seen[5] = {};
+    for (int t = 0; t < 30; ++t) {
+        Game h(s); while (h.result() == Result::Open) h.play(e.think(h.rules(), h.board(), h.side(), t % 2, h.history(), go));
+        ++seen[(int)h.end()]; CHECK((h.result() == Result::Draw) == (h.end() == End::Repeated || h.end() == End::Quiet));
+        if (h.end() == End::Captured || h.end() == End::Blocked) { int left = 0; for (int8_t p : h.board().c) left += p * h.side() > 0; CHECK((left == 0) == (h.end() == End::Captured)); }
+        h.undo(); CHECK(h.end() == End::None);
+    }
+    EQ(seen[0], 0); CHECK(seen[1] > 0);
+}
+TEST(lessons_match_the_rules) {
+    for (int v = 0; v < VARIANTS; ++v) {
+        const Rules& r = rulesOf((Variant)v); const auto l = lessons(r); std::vector<Move> m;
+        legalMoves(r, l[0].board, 1, m, false); EQ((int)m.size(), r.manBack ? 2 : 1);
+        legalMoves(r, l[1].board, 1, m, false); CHECK(r.flying ? m.size() > 4 : m.size() == 4);
+        legalMoves(r, l[2].board, 1, m, false); bool one = true; for (auto& x : m) { CHECK(x.caps > 0); one = one && x.from() == m[0].from(); }
+        CHECK(one == (r.queenFirst || r.most)); if (one) EQ(m[0].from(), 0);
+    }
 }
