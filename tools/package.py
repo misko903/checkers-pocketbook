@@ -50,8 +50,11 @@ if __name__ == '__main__':
     own = 'dist/applications/dama'
     os.makedirs(own)
     files = {'assets/dama.app': 'dist/applications/dama.app', 'assets/dama.sh': own + '/dama', 'LICENSE': own + '/LICENSE',
-             'third_party/cjson/LICENSE': own + '/cJSON-LICENSE.txt', 'assets/icon.bmp': own + '/icon.bmp',
+             'third_party/cjson/LICENSE': own + '/cJSON-LICENSE', 'assets/icon.bmp': own + '/icon.bmp',
              'assets/icon_f.bmp': own + '/icon_f.bmp', **{p: f'{own}/dama-{n}' for n, p in programs.items()}}
+    # the reader takes documents in applications/ for books, whoever put them there
+    books = [t for t in files.values() if re.search(r'\.(txt|html?|rtf|pdf|epub|fb2|docx?|md|zip|tar|cb[rz])$', t, re.I)]
+    assert not books, f'would be among the books: {books}'
     with zipfile.ZipFile('dist/checkers-pocketbook.zip', 'w', zipfile.ZIP_DEFLATED) as z:
         for source, target in files.items():
             data = open(source, 'rb').read()
