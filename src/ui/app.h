@@ -11,6 +11,7 @@
 #include "ai.h"
 #include "game.h"
 #include "lessons.h"
+#include "platform.h"
 #include "stats.h"
 
 namespace dama {
@@ -21,6 +22,7 @@ public:
     ~App();
     void start();      // once, before the first show
     void show();       // draws everything
+    void redraw() { if (started_) draw(true); }  // the dark mode was turned on or off
     void tap(int x, int y);
     void back();       // the key Back
     void menu();       // the key Menu
@@ -43,7 +45,12 @@ private:
 
     // drawing; all of it goes through shade_ and clip_
     int u(int v) const { return v * unit_ / 1000; }
-    int shaded(int grey) const { return 255 - (255 - grey) * shade_ / 100; }
+    int shaded(int grey) const;
+    struct Kept {  // while it lives, colours look the same in the dark mode
+        explicit Kept(App& a) : app(a) { app.kept_ = pf::inverted(); }
+        ~Kept() { app.kept_ = false; }
+        App& app;
+    };
     void fill(int x, int y, int w, int h, int grey);
     void blit(int x, int y, int w, int h, const std::vector<unsigned char>& pixels);
     void frame(int x, int y, int w, int h, int thick, int grey);
@@ -125,6 +132,7 @@ private:
     Variant rulesOf_ = Variant::Slovak;
     int unit_ = 1000, cell_ = 0, boardX_ = 0, boardY_ = 0;
     int shade_ = 100;
+    bool kept_ = false;
     Rect clip_, box_;  // box_: the open window
     std::string why_;  // the key of the text why the tapped piece cannot move
     std::map<std::pair<int, int>, std::vector<unsigned char>> sprites_;

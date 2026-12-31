@@ -128,6 +128,10 @@ bool App::prepareMenu() {
 
 // --- drawing ---------------------------------------------------------------------------------
 
+// The dark mode of the reader turns the whole display over. A board, its pieces and a QR code keep their colours, so
+// they are drawn turned over before it.
+int App::shaded(int grey) const { return 255 - (255 - (kept_ ? 255 - grey : grey)) * shade_ / 100; }
+
 void App::fill(int x, int y, int w, int h, int grey) {
     const int x1 = std::min(x + w, clip_.x + clip_.w), y1 = std::min(y + h, clip_.y + clip_.h);
     x = std::max(x, clip_.x);
@@ -217,6 +221,7 @@ int App::signature(int col, int row) const {
 }
 
 void App::drawCell(int col, int row) {
+    const Kept kept(*this);
     const int x = boardX_ + col * cell_, y = boardY_ + row * cell_, n = game_.rules().n;
     const int s = signature(col, row), piece = (s & PIECE) - 2;
     const bool from = s & FROM;
@@ -568,6 +573,7 @@ void App::drawLesson(int x, int y, int cell, const Rules& rules, const Lesson& l
     std::vector<Move> moves;
     legalMoves(rules, lesson.board, WHITE_SIDE, moves, false);
     const int n = LESSON_SIDE;
+    const Kept kept(*this);
     for (int row = 0; row < n; ++row)
         for (int col = 0; col < n; ++col) {
             const int sq = (n - 1 - row) * rules.n + col, cx = x + col * cell, cy = y + row * cell, piece = lesson.board.c[sq];
@@ -653,6 +659,7 @@ void App::drawAbout() {
     const char* const address = marketMissing_ ? MARKET_ADDRESS : ADDRESS;
     QrCode qr;
     if (makeQr(std::string("https://") + address, qr)) {
+        const Kept kept(*this);
         const int dot = u(340) / (qr.size + 2 * QR_QUIET), all = dot * (qr.size + 2 * QR_QUIET);
         const int x = middle - all / 2, y = r.y + u(240);
         fill(x, y, all, all, 255);  // nothing of the board may shine through the code

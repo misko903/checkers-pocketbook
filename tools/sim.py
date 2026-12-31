@@ -3,7 +3,7 @@ Shows only what the application asked the display to update. Needs Pillow and Ro
 import os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(root)
 FONT = os.environ.get('ROBOTO', r'C:\Windows\Fonts\Roboto-Regular.ttf')
@@ -24,6 +24,7 @@ def build():
 
 
 def run(script, folder, size=(1072, 1448), **env):
+    # SIM_DARK=1: as in the dark mode of the reader, which turns the display over
     e = dict(os.environ, SIM_SIZE='%dx%d' % size, **env)
     p = subprocess.run([os.path.abspath('build/sim.exe')], input=script.encode(), stdout=subprocess.PIPE, env=e, check=True)
     frame, screen = Image.new('L', size, 255), Image.new('L', size, 128)
@@ -44,7 +45,7 @@ def run(script, folder, size=(1072, 1448), **env):
             screen.paste(frame.crop((x, y, x + w, y + h)), (x, y))
             log.append(line)
         elif a[0] == 'S':
-            screen.save(os.path.join(folder, a[1] + '.png'))
+            (ImageOps.invert(screen) if e.get('SIM_DARK') else screen).save(os.path.join(folder, a[1] + '.png'))
             if screen.tobytes() != frame.tobytes():
                 log.append(f'NOT SHOWN at {a[1]}: {frame.getbbox()}')
         else:

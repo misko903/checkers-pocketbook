@@ -42,6 +42,7 @@ int textWidth(const std::string& s, int size, bool bold) {
 void text(int x, int y, const std::string& s, int size, int g, bool bold) { std::printf("T %d %d %d %d %d %s\n", x, y, size, g, bold, s.c_str()); }
 void update(int x, int y, int w, int h) { std::printf("U %d %d %d %d\n", x, y, w, h); }
 void updateAll() { std::printf("U 0 0 %d %d full\n", W, H); }
+bool inverted() { return std::getenv("SIM_DARK") != nullptr; }
 void timer(int) { waiting = true; }
 void close() { closed = true; std::printf("closed\n"); }
 bool openMarket() {

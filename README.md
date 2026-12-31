@@ -14,6 +14,7 @@ Draughts for PocketBook e-readers that look and feel like the built-in chess. Un
 - Review of a game move by move, rules explained with pictures
 - Keys of the reader: the ones for turning pages take a move back and play it again, Menu, Back and Home
 - The game is stored after every move and goes on when you open the application again
+- Dark mode together with the reader (firmware 6.8 or newer); the board and the pieces keep their colours
 - Undo, choice of the colour, notation that can be hidden: the board then stands in the middle
 - English, Czech, French, German, Italian, Polish, Slovak and Spanish, by the language of the reader
 

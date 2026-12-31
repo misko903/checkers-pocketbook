@@ -15,6 +15,8 @@ namespace {
 
 dama::App* app = nullptr;
 
+const int INVERTED = 268;  // EVT_SCREEN_INVERSION_MODE_CHANGED, not in the SDK used here
+
 int colour(int grey) { return grey * 0x010101; }
 
 ifont* font(int size, bool bold) {
@@ -24,20 +26,29 @@ ifont* font(int size, bool bold) {
     return f;
 }
 
+// Firmware 6.8 and newer turns the display over in the dark mode, but only for applications that say they can bear it.
+// Looked up at run time: older firmware does not have these functions.
+void allowDarkMode() {
+    const auto allow = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "IvSetAppCapability"));
+    if (allow && dlsym(RTLD_DEFAULT, "IvGetScreenModeInversion")) allow(1 << 0);  // APP_CAPABILITY_SUPPORT_SCREEN_INVERSION
+}
+
 void timerProc() {
     if (app) app->tick();
 }
 
 int handler(int type, int par1, int par2) {
     if (type == EVT_INIT) {
+        allowDarkMode();
         SetPanelType(PANEL_DISABLED);  // the whole display, as the chess
         app = new dama::App();
         app->start();
-        logLine("start " + pf::version() + ", " + std::to_string(ScreenWidth()) + "x" + std::to_string(ScreenHeight()) + ", " + pf::language());
+        logLine("start " + pf::version() + ", " + std::to_string(ScreenWidth()) + "x" + std::to_string(ScreenHeight()) + ", " + pf::language() + (pf::inverted() ? ", dark" : ""));
     }
     if (!app) return 0;
     switch (type) {
         case EVT_SHOW: app->show(); break;
+        case INVERTED: app->redraw(); break;
         case EVT_POINTERUP: app->tap(par1, par2); break;
         case EVT_KEYPRESS:
             switch (par1) {
@@ -84,6 +95,10 @@ void text(int x, int y, const std::string& s, int size, int grey, bool bold) {
 }
 void update(int x, int y, int w, int h) { PartialUpdate(x, y, w, h); }
 void updateAll() { FullUpdate(); }
+bool inverted() {
+    static const auto get = reinterpret_cast<bool (*)()>(dlsym(RTLD_DEFAULT, "IvGetScreenModeInversion"));
+    return get && get();
+}
 void timer(int ms) { SetHardTimer("dama", timerProc, ms); }
 void close() { CloseApp(); }
 bool openMarket() {
